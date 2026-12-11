@@ -207,18 +207,21 @@ function drawProfile(cur) {
   pctx.fillStyle = getCss('--here'); pctx.fillRect(x - DPR, 10 * DPR, 2 * DPR, prof.height - 22 * DPR);
 }
 
-// ---------- frames: contact sheets while moving, one sharp frame once settled ----------
-// Scrubbing draws from 56 small sheets (100 frames each); full frames load only where you stop,
-// and requests for frames you've passed are cancelled so the network never queues up.
+// ---------- frames: three tiers so scrubbing never waits on the network ----------
+// 1. o.jpg: every 10th frame, tiny, one file loaded at start: always something to show.
+// 2. s/NNN.jpg: 100-frame contact sheets, fetched only for where you are (stale fetches cancelled).
+// 3. f/NNNNN.jpg: the sharp frame, fetched only once you stop (or just ahead while playing).
+const OSTEP = 10, OCOLS = 24, OW = 64, OH = 36;
 const PER = 100, COLS = 10, TW = 160, TH = 90;
 const ok = im => im && im.complete && im.naturalWidth > 0;
+const over = new Image(); over.decoding = 'async'; over.src = 'o.jpg';
 const sheets = new Map();
 function sheet(k) {
   if (k < 0 || k * PER >= N) return null;
   let im = sheets.get(k);
   if (im) { sheets.delete(k); sheets.set(k, im); return im; }
   im = new Image(); im.decoding = 'async'; im.src = `s/${String(k).padStart(3, '0')}.jpg`; sheets.set(k, im);
-  while (sheets.size > 10) { const [ok_, old] = sheets.entries().next().value; if (!ok(old)) old.src = ''; sheets.delete(ok_); }
+  while (sheets.size > 10) { const [k0, old] = sheets.entries().next().value; if (!ok(old)) old.src = ''; sheets.delete(k0); }
   return im;
 }
 const full = new Map();
@@ -229,18 +232,22 @@ function wantFull(list) {
   for (const i of full.keys()) { if (full.size <= 40) break; if (!keep.has(i)) full.delete(i); }
 }
 let shownI = -1, shownQ = 0;
+function paint(q, im, sx, sy, sw, sh, cur) {
+  if (shownI === cur && shownQ >= q) return;
+  wctx.drawImage(im, sx, sy, sw, sh, 0, 0, win.width, win.height); shownI = cur; shownQ = q;
+}
 function drawWin(cur, settled) {
-  const s0 = Math.floor(cur / PER);
-  sheet(s0); sheet(s0 + (vel < 0 ? -1 : 1)); if (settled) sheet(s0 + (vel < 0 ? 1 : -1));
+  const s0 = Math.floor(cur / PER), f = full.get(cur);
+  // only one sheet in flight while moving: drop unfinished sheets for places already passed
+  for (const [k, im] of sheets) if (!ok(im) && k !== s0 && !(settled && Math.abs(k - s0) === 1)) { im.src = ''; sheets.delete(k); }
+  if (ok(over)) sheet(s0);
   if (settled) wantFull(playing ? [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(k => cur + k).filter(i => i < N) : [cur]);
   else wantFull([]);
-  const f = full.get(cur);
-  if (ok(f)) { if (shownI !== cur || shownQ < 2) { wctx.drawImage(f, 0, 0, win.width, win.height); shownI = cur; shownQ = 2; } return; }
-  const sh = sheets.get(s0);
-  if (ok(sh) && (shownI !== cur || shownQ < 1)) {
-    const j = cur - s0 * PER;
-    wctx.drawImage(sh, (j % COLS) * TW, Math.floor(j / COLS) * TH, TW, TH, 0, 0, win.width, win.height); shownI = cur; shownQ = 1;
-  }
+  if (settled && ok(f)) { sheet(s0 + 1); sheet(s0 - 1); }
+  if (ok(f)) return paint(3, f, 0, 0, f.naturalWidth, f.naturalHeight, cur);
+  const sh = sheets.get(s0), j = cur - s0 * PER;
+  if (ok(sh)) return paint(2, sh, (j % COLS) * TW, Math.floor(j / COLS) * TH, TW, TH, cur);
+  if (ok(over)) { const o = Math.min(Math.round(cur / OSTEP), Math.floor((N - 1) / OSTEP)); paint(1, over, (o % OCOLS) * OW, Math.floor(o / OCOLS) * OH, OW, OH, cur); }
 }
 
 // ---------- state + input ----------

@@ -54,6 +54,20 @@
   #play svg { width:12px; height:12px; fill:currentColor; }
   #profile { flex:1; min-width:0; height:72px; display:block; cursor:ew-resize; touch-action:none; }
 
+  /* the moments: every photo and clip stop, in trip order */
+  #strip { --s:56px; display:flex; gap:8px; margin-top:12px; padding:4px 2px 2px; overflow-x:auto; scrollbar-width:none; }
+  #strip::-webkit-scrollbar { display:none; }
+  #strip button { position:relative; flex:none; width:var(--s); height:var(--s); padding:0; border:0; border-radius:6px; cursor:pointer;
+    background:#1a1917 url(t.jpg) no-repeat; background-size:auto 100%; background-position:calc(var(--i) * -1 * var(--s)) 0;
+    opacity:.45; transition:opacity .3s, transform .25s, box-shadow .3s; }
+  #strip button.past { opacity:.92; }
+  #strip button:hover, #strip button:focus-visible { opacity:1; outline:none; transform:translateY(-2px); }
+  #strip button.here { opacity:1; box-shadow:0 0 0 2px var(--here); transform:translateY(-2px); }
+  #strip button .b { position:absolute; left:4px; bottom:4px; padding:0 5px; border-radius:8px; background:#000c; color:var(--clip); font-size:10px; line-height:15px; }
+  #strip .sep { flex:none; width:1px; margin:6px 4px; background:#3b3935; }
+  #glass.stop #inset { width:34%; transition:opacity .4s, width .4s; }
+  #glass.stop #clip { animation:pulse .9s ease-in-out 2; }
+  @keyframes pulse { 50% { background:var(--clip); color:#000; transform:scale(1.06); } }
   #right { position:relative; min-height:0; }
   #map { width:100%; height:100%; display:block; cursor:crosshair; touch-action:none; }
 
@@ -65,10 +79,12 @@
     #inset { width:24%; right:10px; top:10px; }
     #clip { right:10px; bottom:10px; font-size:12px; padding:5px 11px 5px 9px; }
     #bar { margin-top:10px; gap:10px; } #play { width:32px; height:32px; } #profile { height:52px; }
+    #strip { --s:46px; gap:6px; margin-top:8px; }
+    #glass.stop #inset { width:40%; }
     #right { flex:1; margin-top:8px; }
   }
   @media (min-aspect-ratio: 1/1) and (max-height: 560px) {
-    #app { padding:8px 14px; } header { display:none; } #profile { height:44px; } #bar { margin-top:8px; }
+    #app { padding:8px 14px; } header { display:none; } #profile { height:44px; } #bar { margin-top:8px; } #strip { --s:40px; margin-top:6px; }
     #app { grid-template-rows:auto; }
   }
 </style>
@@ -91,10 +107,12 @@
       <button id="play" aria-label="Play"><svg viewBox="0 0 12 12"><path d="M2 1l9 5-9 5z"/></svg></button>
       <canvas id="profile" aria-label="Elevation and timeline"></canvas>
     </div>
+    <div id="strip" aria-label="Photos and clips"></div>
   </div>
   <div id="right"><canvas id="map" aria-label="Route"></canvas></div>
 </div>
 <script src="data.js"></script>
+<script src="moments.js"></script>
 <script>
 const T = window.TRIP, F = T.frames, N = F.length, OFF = T.photosOff, LAST = N + OFF.length - 1;
 const $ = s => document.querySelector(s);
@@ -295,7 +313,8 @@ const clamp = v => Math.max(0, Math.min(LAST, v));
 const hint = $('#hint'); hint.textContent = TOUCH ? 'swipe the picture to drive' : 'scroll to drive';
 const interact = () => { if (!touched) { touched = true; hint.classList.add('off'); } };
 setTimeout(() => hint.classList.add('off'), 5000);
-addEventListener('wheel', e => { if (openClip) return; e.preventDefault(); interact(); tgt = clamp(tgt + e.deltaY * 0.08); playing = false; }, { passive: false });
+let wheelT = 0;
+addEventListener('wheel', e => { if (openClip || e.target.closest('#strip')) return; e.preventDefault(); interact(); tgt = clamp(tgt + e.deltaY * 0.08); if (playing) togglePlay(); wheelT = performance.now(); }, { passive: false });
 addEventListener('keydown', e => {
   if (e.key === 'Escape') return closeClip();
   interact();
@@ -330,7 +349,7 @@ const endSwipe = () => { if (swipe) { coast = performance.now() - swipe.t < 80 ?
 win.addEventListener('pointerup', endSwipe); win.addEventListener('pointercancel', endSwipe);
 const playBtn = $('#play');
 const ICON = { play: '<svg viewBox="0 0 12 12"><path d="M2 1l9 5-9 5z"/></svg>', pause: '<svg viewBox="0 0 12 12"><path d="M2 1h3v10H2zM7 1h3v10H7z"/></svg>' };
-function togglePlay() { playing = !playing; if (playing && tgt >= LAST) tgt = pos = 0; playBtn.innerHTML = playing ? ICON.pause : ICON.play; playBtn.setAttribute('aria-label', playing ? 'Pause' : 'Play'); }
+function togglePlay() { playing = !playing; dwell = 0; lastStop = Math.round(tgt); if (playing && tgt >= LAST) tgt = pos = 0; playBtn.innerHTML = playing ? ICON.pause : ICON.play; playBtn.setAttribute('aria-label', playing ? 'Pause' : 'Play'); }
 playBtn.addEventListener('click', () => { interact(); togglePlay(); });
 // clips: one pill; several clips at one stop play back to back
 const clipBtn = $('#clip'), vbox = $('#video'), video = $('#video video');
@@ -345,6 +364,32 @@ $('#video .x').addEventListener('click', closeClip);
 const inset = $('#inset'), photo = $('#photo');
 inset.addEventListener('click', () => { const p = T.photosOn.find(p => Math.abs(p.frame - Math.round(pos)) <= 3); if (p) { photo.querySelector('img').src = `p/${p.name}.jpg`; photo.style.display = 'block'; } });
 photo.addEventListener('click', () => { if (Math.round(pos) < N) photo.style.display = 'none'; });
+
+// ---------- moments strip + the road stopping for them ----------
+const M = window.MOMENTS || [], strip = $('#strip');
+strip.addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { strip.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
+const STOPS = M.filter(m => m.pos < N).map(m => m.pos);
+let dwell = 0, lastStop = -1, activeM = -1;
+M.forEach((m, k) => {
+  if (k && m.pos >= N && M[k - 1].pos < N) { const sep = document.createElement('i'); sep.className = 'sep'; strip.appendChild(sep); }
+  const b = document.createElement('button'); b.style.setProperty('--i', m.i);
+  const f = m.pos < N ? F[m.pos] : null, when = f ? `Day ${dayOf(f.u)} · ${fmtD(local(f))}` : 'after the cameras stopped';
+  const where = f && townAt[m.pos] ? ` · ${townAt[m.pos].name}` : '';
+  b.title = m.kind === 'clips' ? `${m.files.length} clip${m.files.length > 1 ? 's' : ''} · ${when}${where}` : `Photo · ${when}${where}`;
+  b.setAttribute('aria-label', b.title);
+  if (m.kind === 'clips') b.innerHTML = `<span class="b">▶${m.files.length > 1 ? ' ' + m.files.length : ''}</span>`;
+  b.addEventListener('click', () => openMoment(m)); strip.appendChild(b); m.el = b;
+});
+function openMoment(m) {
+  interact(); if (playing) togglePlay(); closeClip(); pos = tgt = m.pos; coast = 0; dirty = true;
+  if (m.kind === 'clips') { queue = T.moments.filter(x => m.files.includes(x.file)); playClip(queue.shift()); }
+  else if (m.pos < N) { photo.querySelector('img').src = `p/${m.name}.jpg`; photo.style.display = 'block'; }
+}
+function markMoments(cur) {
+  let act = -1;
+  M.forEach((m, k) => { const here = m.pos >= N ? m.pos === cur : Math.abs(m.pos - cur) <= 3; m.el.classList.toggle('here', here); m.el.classList.toggle('past', m.pos <= cur + 3); if (m.pos <= cur + 3) act = k; });
+  if (act !== activeM) { activeM = act; const el = M[Math.max(0, act)].el; strip.scrollTo({ left: el.offsetLeft - strip.clientWidth / 2 + el.clientWidth / 2, behavior: 'smooth' }); }
+}
 
 function caption(cur) {
   const place = $('#place'), when = $('#when'), alt = $('#alt');
@@ -364,8 +409,20 @@ function caption(cur) {
 
 function tick(now) {
   const dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
-  if (playing) { tgt = clamp(tgt + dt * (tgt >= N - 1 ? 0.6 : 14)); if (tgt >= LAST) togglePlay(); }
-  if (coast) { tgt = clamp(tgt + coast * dt); coast *= Math.pow(0.04, dt); if (Math.abs(coast) < 2) coast = 0; }
+  if (playing) {
+    if (dwell > 0) dwell -= dt;
+    else {
+      let nt = clamp(tgt + dt * (tgt >= N - 1 ? 0.6 : 14));
+      const s = STOPS.find(s => s > lastStop && s <= nt);
+      if (s !== undefined) { nt = s; lastStop = s; dwell = 2.6; }
+      tgt = nt; if (tgt >= LAST) togglePlay();
+    }
+  }
+  $('#glass').classList.toggle('stop', playing && dwell > 0);
+  if (coast) { tgt = clamp(tgt + coast * dt); coast *= Math.pow(0.04, dt); if (Math.abs(coast) < 2) { coast = 0; wheelT = now - 1000; } }
+  if (wheelT && now - wheelT > 220 && !playing && !swipe && !dragM && !dragP && !coast) {
+    wheelT = 0; const s = STOPS.find(s => Math.abs(s - tgt) <= 6); if (s !== undefined) tgt = s;
+  }
   const prev = pos; pos += (tgt - pos) * Math.min(1, dt * 9); if (Math.abs(tgt - pos) < 0.02) pos = tgt; vel = pos - prev;
   const cur = Math.round(pos);
   const want = cur >= N - 1 && tgt > N - 1 ? fullBox : filmedBox;   // zoom out to the whole north when the footage ends
@@ -374,9 +431,9 @@ function tick(now) {
   if (cur !== last || dirty || anim || fading) {
     fading = drawMap(cur, dt);
     if (cur !== last || dirty) {
-      drawProfile(cur); caption(cur);
+      drawProfile(cur); caption(cur); markMoments(cur);
       if (cur < N) {
-        if (photo.style.display === 'block' && last >= N) photo.style.display = 'none';
+        if (photo.style.display === 'block' && (last >= N || !T.photosOn.some(p => Math.abs(p.frame - cur) <= 3))) photo.style.display = 'none';
         const ms = nearMoments(cur); clipBtn.classList.toggle('on', ms.length > 0);
         if (ms.length) clipBtn.textContent = ms.length > 1 ? `▶  ${ms.length} clips` : `▶  clip · ${ms[0].dur < 60 ? ms[0].dur + ' s' : Math.round(Math.min(ms[0].dur, 180) / 60) + ' min'}`;
         const p = T.photosOn.find(p => Math.abs(p.frame - cur) <= 3);

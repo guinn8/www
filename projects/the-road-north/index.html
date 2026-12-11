@@ -126,7 +126,7 @@ const win = $('#win'), wctx = win.getContext('2d');
 const prof = $('#profile'), pctx = prof.getContext('2d');
 function size() {
   for (const c of [map, win, prof]) { const r = c.getBoundingClientRect(); c.width = Math.round(r.width * DPR); c.height = Math.round(r.height * DPR); }
-  drawProfileBase(); layerKey = ''; shownQ = 0; dirty = true;
+  drawProfileBase(); layerKey = ''; shownKey = ''; dirty = true;
 }
 let xf;   // world -> map pixels
 function setXf(b) {
@@ -224,30 +224,52 @@ function sheet(k) {
   while (sheets.size > 10) { const [k0, old] = sheets.entries().next().value; if (!ok(old)) old.src = ''; sheets.delete(k0); }
   return im;
 }
-const full = new Map();
+// Sharp frames are fetched at a stride that the connection can keep up with: every frame on a fast
+// link, every 8th or 16th on a slow one. The nearest sharp frame beats an exact blurry thumbnail.
+const full = new Map(), FSIZE = 40000;
+let bw = 400000, inflight = 0;            // bytes/s estimate, refined from real loads
 function wantFull(list) {
   const keep = new Set(list);
-  for (const [i, im] of full) if (!keep.has(i) && !ok(im)) { im.src = ''; full.delete(i); }
-  for (const i of list) if (!full.has(i)) { const im = new Image(); im.decoding = 'async'; im.src = `f/${String(i).padStart(5, '0')}.jpg`; full.set(i, im); }
-  for (const i of full.keys()) { if (full.size <= 40) break; if (!keep.has(i)) full.delete(i); }
+  for (const [i, im] of full) if (!keep.has(i) && !ok(im)) { im.src = ''; full.delete(i); inflight = Math.max(0, inflight - 1); }
+  for (const i of list) if (!full.has(i)) {
+    const im = new Image(), t0 = performance.now(), par = ++inflight; im.decoding = 'async';
+    im.onload = () => { inflight = Math.max(0, inflight - 1); const dt = (performance.now() - t0) / 1000; bw = 0.7 * bw + 0.3 * Math.min(8e6, FSIZE * par / Math.max(dt, 0.02)); };
+    im.onerror = () => { inflight = Math.max(0, inflight - 1); };
+    im.src = `f/${String(i).padStart(5, '0')}.jpg`; full.set(i, im);
+  }
+  if (full.size > 70) for (const [i, im] of full) { if (full.size <= 70) break; if (!keep.has(i) && ok(im)) full.delete(i); }
 }
-let shownI = -1, shownQ = 0;
-function paint(q, im, sx, sy, sw, sh, cur) {
-  if (shownI === cur && shownQ >= q) return;
-  wctx.drawImage(im, sx, sy, sw, sh, 0, 0, win.width, win.height); shownI = cur; shownQ = q;
+let shownKey = '', speed = 0, dirn = 1;
+function paint(key, im, sx, sy, sw, sh, blur) {
+  if (shownKey === key) return;
+  wctx.imageSmoothingEnabled = true; wctx.imageSmoothingQuality = 'high';
+  wctx.filter = blur ? `blur(${(win.width * blur).toFixed(1)}px)` : 'none';
+  wctx.drawImage(im, sx, sy, sw, sh, 0, 0, win.width, win.height); wctx.filter = 'none'; shownKey = key;
 }
-function drawWin(cur, settled) {
-  const s0 = Math.floor(cur / PER), f = full.get(cur);
-  // only one sheet in flight while moving: drop unfinished sheets for places already passed
+function stride(v) {             // frames between sharp fetches at speed v (frames/s)
+  const cost = FSIZE / bw + 0.04;  // seconds of bandwidth per frame, plus a share of latency
+  let K = 1; while (K < 64 && K < v * cost) K *= 2; return K;
+}
+function drawWin(cur, settled, dt) {
+  speed = 0.8 * speed + 0.2 * Math.abs(vel) / Math.max(dt, 1e-3); if (vel) dirn = Math.sign(vel);
+  const moving = !settled || playing, v = playing ? 14 : speed, K = moving ? stride(v) : 1;
+  const s0 = Math.floor(cur / PER);
   for (const [k, im] of sheets) if (!ok(im) && k !== s0 && !(settled && Math.abs(k - s0) === 1)) { im.src = ''; sheets.delete(k); }
   if (ok(over)) sheet(s0);
-  if (settled) wantFull(playing ? [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(k => cur + k).filter(i => i < N) : [cur]);
-  else wantFull([]);
-  if (settled && ok(f)) { sheet(s0 + 1); sheet(s0 - 1); }
-  if (ok(f)) return paint(3, f, 0, 0, f.naturalWidth, f.naturalHeight, cur);
+  // what to fetch sharp
+  let want;
+  if (!moving) want = ok(full.get(cur)) ? [cur, cur + 1, cur - 1, cur + 2, cur - 2] : [cur];
+  else { const b0 = (dirn > 0 ? Math.ceil(cur / K) : Math.floor(cur / K)) * K; want = [0, 1, 2, 3].map(m => b0 + dirn * m * K); if (K <= 2) want.unshift(cur); }
+  wantFull(want.filter(i => i >= 0 && i < N));
+  if (!moving && ok(full.get(cur))) { sheet(s0 + 1); sheet(s0 - 1); }
+  // what to show: exact sharp > nearest sharp within reach > contact sheet > overview (soft, motion-blurred)
+  const D = moving ? Math.max(2, K) : 3;
+  for (let d = 0; d <= D; d++) for (const i of d ? [cur - d * dirn, cur + d * dirn] : [cur]) {
+    const f = full.get(i); if (ok(f)) return paint('f' + i, f, 0, 0, f.naturalWidth, f.naturalHeight, 0);
+  }
   const sh = sheets.get(s0), j = cur - s0 * PER;
-  if (ok(sh)) return paint(2, sh, (j % COLS) * TW, Math.floor(j / COLS) * TH, TW, TH, cur);
-  if (ok(over)) { const o = Math.min(Math.round(cur / OSTEP), Math.floor((N - 1) / OSTEP)); paint(1, over, (o % OCOLS) * OW, Math.floor(o / OCOLS) * OH, OW, OH, cur); }
+  if (ok(sh)) return paint('s' + cur, sh, (j % COLS) * TW, Math.floor(j / COLS) * TH, TW, TH, 0.0012);
+  if (ok(over)) { const o = Math.min(Math.round(cur / OSTEP), Math.floor((N - 1) / OSTEP)); paint('o' + o, over, (o % OCOLS) * OW, Math.floor(o / OCOLS) * OH, OW, OH, 0.003); }
 }
 
 // ---------- state + input ----------
@@ -342,7 +364,7 @@ function tick(now) {
     }
     last = cur; dirty = false;
   }
-  if (cur < N) drawWin(cur, playing || (Math.abs(tgt - pos) < 0.6 && !swipe && !dragM && !dragP && !coast));
+  if (cur < N) drawWin(cur, Math.abs(tgt - pos) < 0.6 && !swipe && !dragM && !dragP && !coast, dt);
   requestAnimationFrame(tick);
 }
 addEventListener('resize', size);

@@ -210,7 +210,7 @@ function drawProfile(cur) {
 // ---------- frames: contact sheets while moving, one sharp frame once settled ----------
 // Scrubbing draws from 56 small sheets (100 frames each); full frames load only where you stop,
 // and requests for frames you've passed are cancelled so the network never queues up.
-const PER = 100, COLS = 10, TW = 192, TH = 108;
+const PER = 100, COLS = 10, TW = 160, TH = 90;
 const ok = im => im && im.complete && im.naturalWidth > 0;
 const sheets = new Map();
 function sheet(k) {

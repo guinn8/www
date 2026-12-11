@@ -1,0 +1,14 @@
+{
+  "slug": "the-road-north",
+  "title": "The Road North",
+  "description": "Six days of GoPro footage north through BC, scrubbable along the road we actually drove.",
+  "entry": "./index.html",
+  "thumbnail": "./cover.jpg",
+  "date": "December 2026",
+  "tags": [
+    "road trip",
+    "GPS",
+    "video",
+    "interactive"
+  ]
+}

@@ -1,0 +1,346 @@
+<!-- FILENAME: index.html -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The road north</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0c">
+<meta name="description" content="Six days of GoPro footage north through BC, scrubbable along the road we drove.">
+<style>
+  :root { --bg:#0b0b0c; --ink:#ece6d6; --dim:#8a877f; --faint:#4a4844; --dust:#c9b48a; --here:#ff5a36; --clip:#f2b33d; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; height:100dvh; overscroll-behavior:none; -webkit-tap-highlight-color:transparent; background:var(--bg); color:var(--ink); font:14px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif; overflow:hidden; user-select:none; }
+  #app { height:100dvh; display:grid; grid-template-columns: minmax(0,1.9fr) minmax(0,1fr); grid-template-rows: auto 1fr; height:100%; gap:0 28px; padding:22px 28px 18px; }
+  header { grid-column:1 / 3; display:flex; align-items:baseline; gap:18px; margin-bottom:14px; }
+  header h1 { font-size:15px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; margin:0; }
+  header span { color:var(--dim); font-size:13px; }
+  header .help { margin-left:auto; color:var(--faint); font-size:12px; }
+  #left { display:flex; flex-direction:column; min-height:0; }
+  #glass { position:relative; width:100%; aspect-ratio:16/9; background:#000; border-radius:4px; overflow:hidden; }
+  #glass canvas { width:100%; height:100%; display:block; touch-action:none; cursor:grab; }
+  #photo { position:absolute; inset:0; display:none; background:#000; }
+  #photo img { width:100%; height:100%; object-fit:contain; }
+  #inset { position:absolute; right:14px; bottom:14px; width:24%; border:2px solid var(--ink); border-radius:3px; overflow:hidden; opacity:0; transition:opacity .35s; cursor:zoom-in; box-shadow:0 6px 24px #000a; }
+  #inset img { width:100%; display:block; }
+  #chip { position:absolute; left:14px; bottom:14px; display:flex; gap:8px; font-size:13px; opacity:0; transition:opacity .3s; pointer-events:none; }
+  #chip span { padding:6px 12px 6px 10px; background:#000b; border:1px solid var(--clip); color:var(--clip); border-radius:20px; cursor:pointer; }
+  #chip span:hover { background:var(--clip); color:#000; }
+  #chip.on { opacity:1; pointer-events:auto; }
+  #rough { position:absolute; left:14px; top:12px; color:var(--dust); font-size:12px; letter-spacing:.12em; text-transform:uppercase; opacity:0; transition:opacity .4s; text-shadow:0 1px 3px #000; }
+  #video { position:absolute; inset:0; display:none; background:#000; }
+  #video video { width:100%; height:100%; }
+  #video .x { position:absolute; right:10px; top:8px; font-size:22px; color:var(--ink); cursor:pointer; text-shadow:0 1px 4px #000; }
+  #readout { display:flex; gap:22px; white-space:nowrap; align-items:baseline; margin:14px 2px 10px; font-variant-numeric:tabular-nums; }
+  #readout .day { font-weight:600; letter-spacing:.06em; }
+  #readout .v { color:var(--dim); }
+  #readout .src { margin-left:auto; color:var(--faint); font-size:12px; }
+  #profile { width:100%; height:110px; display:block; cursor:ew-resize; touch-action:none; }
+  #right { position:relative; min-height:0; }
+  #map { width:100%; height:100%; display:block; cursor:crosshair; touch-action:none; }
+  #play { background:none; border:1px solid var(--faint); color:var(--ink); border-radius:16px; padding:3px 12px; font:inherit; font-size:13px; cursor:pointer; }
+  #play:hover { border-color:var(--ink); }
+  .touch .mouse, .mouseonly .touchonly { display:none; }
+  @media (max-aspect-ratio: 1/1) {
+    #app { display:flex; flex-direction:column; padding:12px 12px calc(10px + env(safe-area-inset-bottom)); gap:0; }
+    header { flex-wrap:wrap; gap:4px 12px; margin-bottom:10px; }
+    header h1 { font-size:13px; } header span { font-size:12px; } header .help { margin-left:0; width:100%; }
+    #readout { flex-wrap:wrap; gap:4px 14px; margin:10px 2px 6px; font-size:13px; }
+    #readout .src { margin-left:0; width:100%; order:9; }
+    #profile { height:64px; }
+    #right { flex:1; margin-top:6px; }
+    #inset { width:34%; right:8px; bottom:8px; }
+    #chip { left:8px; bottom:8px; right:8px; flex-wrap:nowrap; overflow-x:auto; gap:6px; scrollbar-width:none; } #chip::-webkit-scrollbar { display:none; } #chip span { padding:4px 9px; font-size:11.5px; white-space:nowrap; flex:none; }
+    #chip.on ~ #inset, #inset { bottom:auto; top:8px; }
+    #note { font-size:11px; }
+  }
+  @media (min-aspect-ratio: 1/1) and (max-height: 560px) {
+    #app { padding:8px 14px; } header { margin-bottom:6px; } header .help { display:none; }
+    #profile { height:54px; } #readout { margin:6px 2px 4px; font-size:12px; }
+  }
+  #note { position:absolute; left:0; bottom:0; color:var(--faint); font-size:12px; max-width:90%; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header><h1>The road north</h1><span>Calgary toward Tuktoyaktuk · 20–29 August 2024</span>
+    <span class="help"><span class="mouse">scroll to drive · drag the line · space to play</span><span class="touchonly">swipe the picture to drive · drag the line</span></span></header>
+  <div id="left">
+    <div id="glass"><canvas id="win"></canvas>
+      <div id="rough">rough road</div>
+      <div id="photo"><img alt=""></div>
+      <div id="inset"><img alt=""></div>
+      <div id="chip"></div>
+      <div id="video"><video controls playsinline muted preload="none"></video><div class="x">×</div></div>
+    </div>
+    <div id="readout"><span class="day"></span><span class="t"></span><span class="v alt"></span><span class="v km"></span><button id="play">▶ play</button><span class="src"></span></div>
+    <canvas id="profile"></canvas>
+  </div>
+  <div id="right"><canvas id="map"></canvas><div id="note"></div></div>
+</div>
+<script src="data.js"></script>
+<script>
+const T = window.TRIP, F = T.frames, N = F.length, OFF = T.photosOff, K = OFF.length, LAST = N + K - 1;
+const $ = s => document.querySelector(s);
+const DPR = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+const TOUCH = matchMedia('(pointer: coarse)').matches; document.documentElement.classList.add(TOUCH ? 'touch' : 'mouseonly');
+const KX = Math.cos(57 * Math.PI / 180);
+const proj = (lat, lon) => [lon * KX, -lat];
+
+// ---------- derived structure ----------
+const nights = [];                 // frame index where a night ended (gap of > 6 h before it)
+for (let i = 1; i < N; i++) if (F[i].gap && F[i].u - F[i-1].u > 6 * 3600) nights.push(i);
+const rough = F.map(f => f.r);
+const local = f => new Date((f.u + f.tz * 3600) * 1000);
+const DAY0 = Date.UTC(2024, 7, 20);
+const dayOf = u => Math.floor(((u - 7 * 3600) * 1000 - DAY0) / 864e5) + 1;
+const fmtT = d => { let h = d.getUTCHours(), m = d.getUTCMinutes(); const ap = h >= 12 ? 'pm' : 'am'; h = h % 12 || 12; return `${h}:${String(m).padStart(2,'0')} ${ap}`; };
+const WD = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const fmtD = d => `${WD[d.getUTCDay()]} ${d.getUTCDate()} Aug`;
+
+// the unfilmed road north: footage end -> waypoints; off-camera phone photos placed along it by time / order
+const north = [[F[N-1].lat, F[N-1].lon], ...T.north.map(p => [p.lat, p.lon])];
+const nP = north.map(([a, o]) => proj(a, o));
+const segL = []; let L = 0; const cum = [0];
+for (let i = 1; i < nP.length; i++) { const d = Math.hypot(nP[i][0]-nP[i-1][0], nP[i][1]-nP[i-1][1]); segL.push(d); L += d; cum.push(L); }
+const at = s => { for (let i = 1; i < cum.length; i++) if (s <= cum[i]) { const t = (s - cum[i-1]) / (cum[i] - cum[i-1]); return [nP[i-1][0] + (nP[i][0]-nP[i-1][0]) * t, nP[i-1][1] + (nP[i][1]-nP[i-1][1]) * t]; } return nP[nP.length-1]; };
+const iArc = T.north.findIndex(p => p.name === 'Arctic Circle') + 1, iInuvik = T.north.findIndex(p => p.name === 'Inuvik') + 1;
+const anchor = OFF.find(p => p.anchor === 'arctic');
+const before = OFF.filter(p => p.u < anchor.u), after = OFF.filter(p => p.u > anchor.u);
+OFF.forEach(p => {
+  if (p === anchor) p.s = cum[iArc];
+  else if (p.u < anchor.u) p.s = cum[iArc] * (p.u - F[N-1].u) / (anchor.u - F[N-1].u);
+  else p.s = cum[iArc] + (cum[iInuvik] - cum[iArc]) * 0.5 * (after.indexOf(p) + 1) / (after.length + 1);
+  p.w = at(p.s);
+});
+
+// ---------- views ----------
+const W = F.map(f => proj(f.lat, f.lon));
+const box = pts => { let a = [1e9, 1e9, -1e9, -1e9]; pts.forEach(([x, y]) => { a[0] = Math.min(a[0], x); a[1] = Math.min(a[1], y); a[2] = Math.max(a[2], x); a[3] = Math.max(a[3], y); }); return a; };
+const filmedBox = box(W), fullBox = box(W.concat(nP));
+let view = filmedBox.slice();
+
+// ---------- canvases ----------
+const map = $('#map'), mctx = map.getContext('2d');
+const win = $('#win'), wctx = win.getContext('2d');
+const prof = $('#profile'), pctx = prof.getContext('2d');
+function size() {
+  for (const c of [map, win, prof]) { const r = c.getBoundingClientRect(); c.width = Math.round(r.width * DPR); c.height = Math.round(r.height * DPR); }
+  drawProfileBase(); layerKey = ''; shownQ = 0; dirty = true;
+}
+let xf;   // world -> map pixels
+function setXf(b) {
+  const pl = 104 * DPR, pr = 66 * DPR, py = 30 * DPR, w = map.width - pl - pr, h = map.height - 2 * py;
+  const s = Math.min(w / (b[2] - b[0]), h / (b[3] - b[1]));
+  const ox = pl + (w - (b[2] - b[0]) * s) / 2, oy = py + (h - (b[3] - b[1]) * s) / 2;
+  xf = ([x, y]) => [ox + (x - b[0]) * s, oy + (y - b[1]) * s];
+}
+// gravel dust: fixed pseudo-random offsets, density from the accelerometer
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const gauss = () => { let u = rnd() || 1e-9, v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+const dust = [];
+F.forEach((f, i) => { const n = f.r > 0.19 ? Math.round((f.r - 0.19) * 22) : 0; for (let k = 0; k < Math.min(n, 8); k++) dust.push([i, gauss() * 3.2, gauss() * 3.2, 0.25 + rnd() * 0.5]); });
+
+const layer = document.createElement('canvas'); let layerKey = '';
+function drawMap(cur) {
+  setXf(view);
+  const key = view.map(v => v.toFixed(5)).join() + map.width + 'x' + map.height;
+  if (key !== layerKey) { drawLayer(); layerKey = key; }
+  mctx.clearRect(0, 0, map.width, map.height); mctx.drawImage(layer, 0, 0);
+  const P = map._P, c = mctx;
+  const here = cur < N ? P[cur] : xf(OFF[cur - N].w);
+  c.fillStyle = getCss('--here'); c.beginPath(); c.arc(here[0], here[1], 5 * DPR, 0, 7); c.fill();
+  c.strokeStyle = '#ff5a3655'; c.lineWidth = 6 * DPR; c.beginPath(); c.arc(here[0], here[1], 10 * DPR, 0, 7); c.stroke();
+}
+function drawLayer() {
+  layer.width = map.width; layer.height = map.height;
+  const c = layer.getContext('2d');
+  const P = W.map(xf);
+  // dust under the line
+  c.fillStyle = getCss('--dust');
+  for (const [i, dx, dy, a] of dust) { c.globalAlpha = a; c.fillRect(P[i][0] + dx * DPR, P[i][1] + dy * DPR, 1.3 * DPR, 1.3 * DPR); }
+  c.globalAlpha = 1;
+  // filmed road, solid; unfilmed stretches dashed
+  c.lineJoin = c.lineCap = 'round';
+  c.strokeStyle = getCss('--ink'); c.lineWidth = 1.6 * DPR; c.beginPath();
+  for (let i = 0; i < N; i++) { if (i === 0 || F[i].gap) c.moveTo(P[i][0], P[i][1]); else c.lineTo(P[i][0], P[i][1]); }
+  c.stroke();
+  c.setLineDash([3 * DPR, 5 * DPR]); c.strokeStyle = getCss('--faint'); c.lineWidth = 1.2 * DPR; c.beginPath();
+  for (let i = 1; i < N; i++) if (F[i].gap) { c.moveTo(P[i-1][0], P[i-1][1]); c.lineTo(P[i][0], P[i][1]); }
+  // the road north
+  const NP = nP.map(xf); c.moveTo(NP[0][0], NP[0][1]); NP.slice(1).forEach(p => c.lineTo(p[0], p[1]));
+  c.stroke(); c.setLineDash([]);
+  // nights
+  c.strokeStyle = getCss('--dim'); c.lineWidth = 1.2 * DPR;
+  nights.forEach(i => { c.beginPath(); c.arc(P[i-1][0], P[i-1][1], 3.2 * DPR, 0, 7); c.stroke(); });
+  // labels
+  c.font = `${11 * DPR}px system-ui, sans-serif`; c.fillStyle = getCss('--dim'); c.textBaseline = 'middle';
+  const lab = (x, y, s, right) => { const w = c.measureText(s).width + 10 * DPR; if (right && x - w < 0) right = false; else if (!right && x + w > layer.width) right = true; c.textAlign = right ? 'right' : 'left'; c.fillText(s, x + (right ? -8 : 8) * DPR, y + ({'Salmon Glacier': -7, 'Stewart': 7}[s] || 0) * DPR); };
+  T.towns.forEach(t => { const [x, y] = xf(proj(t.lat, t.lon)); c.fillRect(x - DPR, y - DPR, 2 * DPR, 2 * DPR); lab(x, y, t.name, ['Telegraph Creek', 'Stewart', 'Salmon Glacier', 'Kamloops'].includes(t.name)); });
+  T.north.forEach(p => { if (p.name !== 'Arctic Circle' && p.name !== 'Tuktoyaktuk') return; const [x, y] = xf(proj(p.lat, p.lon)); c.fillRect(x - DPR, y - DPR, 2 * DPR, 2 * DPR); lab(x, y, p.name, false); });
+  // clips and photos
+  T.moments.forEach(m => { const [x, y] = P[m.frame]; c.fillStyle = getCss('--clip'); c.beginPath(); c.moveTo(x, y - 4 * DPR); c.lineTo(x + 4 * DPR, y); c.lineTo(x, y + 4 * DPR); c.lineTo(x - 4 * DPR, y); c.fill(); });
+  c.strokeStyle = getCss('--ink'); c.lineWidth = 1.2 * DPR;
+  T.photosOn.forEach(p => { const [x, y] = P[p.frame]; c.beginPath(); c.arc(x, y, 4.5 * DPR, 0, 7); c.stroke(); });
+  OFF.forEach(p => { const [x, y] = xf(p.w); c.beginPath(); c.arc(x, y, 4.5 * DPR, 0, 7); c.stroke(); });
+  map._P = P;
+}
+const css = {}; const getCss = v => css[v] || (css[v] = getComputedStyle(document.documentElement).getPropertyValue(v).trim());
+
+// ---------- altitude profile (filmed distance) ----------
+let profBase;
+const maxAlt = Math.max(...F.map(f => f.alt)), minAlt = Math.min(0, ...F.map(f => f.alt));
+function drawProfileBase() {
+  const w = prof.width, h = prof.height, c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d');
+  const top = 16 * DPR, bot = h - 16 * DPR, X = i => i / (N - 1) * w, Y = a => bot - (a - minAlt) / (maxAlt - minAlt) * (bot - top);
+  for (let i = 0; i < N; i++) { const r = F[i].r; x.fillStyle = r > 0.2 ? '#6d5f45' : '#2b2a27'; x.fillRect(X(i), Y(F[i].alt), Math.max(1, w / N + 0.6), bot - Y(F[i].alt)); }
+  x.fillStyle = '#0b0b0c'; for (let i = 1; i < N; i++) if (F[i].gap) x.fillRect(X(i) - DPR, top - 4 * DPR, 2 * DPR, bot - top + 8 * DPR);
+  x.font = `${10.5 * DPR}px system-ui, sans-serif`; x.fillStyle = getCss('--dim'); x.textBaseline = 'alphabetic';
+  let d = 0, lx = -1e9; for (let i = 0; i < N; i++) { const dd = dayOf(F[i].u); if (dd !== d) { d = dd; const t = w < 700 * DPR ? `${local(F[i]).getUTCDate()} Aug` : fmtD(local(F[i])); if (X(i) - lx > x.measureText(t).width + 10 * DPR) { x.fillText(t, X(i) + 4 * DPR, h - 3 * DPR); lx = X(i) + 4 * DPR; } } }
+  const im = F.reduce((b, f, i) => f.alt > F[b].alt ? i : b, 0);
+  x.textAlign = 'center'; x.fillText(`${Math.round(F[im].alt).toLocaleString()} m`, X(im), top - 4 * DPR);
+  profBase = c;
+}
+function drawProfile(cur) {
+  pctx.clearRect(0, 0, prof.width, prof.height); pctx.drawImage(profBase, 0, 0);
+  const x = Math.min(cur, N - 1) / (N - 1) * prof.width;
+  pctx.fillStyle = getCss('--here'); pctx.fillRect(x - DPR, 10 * DPR, 2 * DPR, prof.height - 22 * DPR);
+}
+
+// ---------- frames: contact sheets while moving, one sharp frame once settled ----------
+// Scrubbing draws from 56 small sheets (100 frames each); full frames load only where you stop,
+// and requests for frames you've passed are cancelled so the network never queues up.
+const PER = 100, COLS = 10, TW = 192, TH = 108;
+const ok = im => im && im.complete && im.naturalWidth > 0;
+const sheets = new Map();
+function sheet(k) {
+  if (k < 0 || k * PER >= N) return null;
+  let im = sheets.get(k);
+  if (im) { sheets.delete(k); sheets.set(k, im); return im; }
+  im = new Image(); im.decoding = 'async'; im.src = `s/${String(k).padStart(3, '0')}.jpg`; sheets.set(k, im);
+  while (sheets.size > 10) { const [ok_, old] = sheets.entries().next().value; if (!ok(old)) old.src = ''; sheets.delete(ok_); }
+  return im;
+}
+const full = new Map();
+function wantFull(list) {
+  const keep = new Set(list);
+  for (const [i, im] of full) if (!keep.has(i) && !ok(im)) { im.src = ''; full.delete(i); }
+  for (const i of list) if (!full.has(i)) { const im = new Image(); im.decoding = 'async'; im.src = `f/${String(i).padStart(5, '0')}.jpg`; full.set(i, im); }
+  for (const i of full.keys()) { if (full.size <= 40) break; if (!keep.has(i)) full.delete(i); }
+}
+let shownI = -1, shownQ = 0;
+function drawWin(cur, settled) {
+  const s0 = Math.floor(cur / PER);
+  sheet(s0); sheet(s0 + (vel < 0 ? -1 : 1)); if (settled) sheet(s0 + (vel < 0 ? 1 : -1));
+  if (settled) wantFull(playing ? [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(k => cur + k).filter(i => i < N) : [cur]);
+  else wantFull([]);
+  const f = full.get(cur);
+  if (ok(f)) { if (shownI !== cur || shownQ < 2) { wctx.drawImage(f, 0, 0, win.width, win.height); shownI = cur; shownQ = 2; } return; }
+  const sh = sheets.get(s0);
+  if (ok(sh) && (shownI !== cur || shownQ < 1)) {
+    const j = cur - s0 * PER;
+    wctx.drawImage(sh, (j % COLS) * TW, Math.floor(j / COLS) * TH, TW, TH, 0, 0, win.width, win.height); shownI = cur; shownQ = 1;
+  }
+}
+
+// ---------- state + input ----------
+let pos = 0, tgt = 0, vel = 0, playing = false, dirty = true, last = -1, lastT = performance.now(), openClip = null;
+const clamp = v => Math.max(0, Math.min(LAST, v));
+addEventListener('wheel', e => { if (openClip) return; e.preventDefault(); tgt = clamp(tgt + e.deltaY * 0.08); playing = false; }, { passive: false });
+addEventListener('keydown', e => {
+  if (e.key === 'Escape') return closeClip();
+  if (e.key === ' ') { e.preventDefault(); if (document.activeElement === playBtn) playBtn.blur(); playing = !playing; if (tgt >= LAST) tgt = pos = 0; }
+  if (e.key === 'ArrowRight') tgt = clamp(Math.round(tgt) + (e.shiftKey ? 40 : 1));
+  if (e.key === 'ArrowLeft') tgt = clamp(Math.round(tgt) - (e.shiftKey ? 40 : 1));
+});
+function nearest(px, py) {
+  const P = map._P; let b = -1, bd = 1e18;
+  for (let i = 0; i < N; i++) { const d = (P[i][0] - px) ** 2 + (P[i][1] - py) ** 2; if (d < bd) { bd = d; b = i; } }
+  OFF.forEach((p, k) => { const [x, y] = xf(p.w); const d = (x - px) ** 2 + (y - py) ** 2; if (d < bd) { bd = d; b = N + k; } });
+  return bd < (40 * DPR) ** 2 ? b : -1;
+}
+let dragM = false, dragP = false;
+map.addEventListener('pointerdown', e => { dragM = true; try { map.setPointerCapture(e.pointerId); } catch (_) {} seekMap(e); });
+map.addEventListener('pointermove', e => dragM && seekMap(e));
+map.addEventListener('pointerup', () => dragM = false);
+function seekMap(e) { const r = map.getBoundingClientRect(); const i = nearest((e.clientX - r.left) * DPR, (e.clientY - r.top) * DPR); if (i >= 0) { pos = tgt = i; playing = false; } }
+prof.addEventListener('pointerdown', e => { dragP = true; try { prof.setPointerCapture(e.pointerId); } catch (_) {} seekProf(e); });
+prof.addEventListener('pointermove', e => dragP && seekProf(e));
+prof.addEventListener('pointerup', () => dragP = false);
+function seekProf(e) { const r = prof.getBoundingClientRect(); pos = tgt = Math.round(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * (N - 1)); playing = false; }
+
+// swipe the picture: drag left drives forward
+let swipe = null, coast = 0;
+win.addEventListener('pointerdown', e => { try { win.setPointerCapture(e.pointerId); } catch (_) {} swipe = { x: e.clientX, t: performance.now(), v: 0 }; coast = 0; playing = false; });
+win.addEventListener('pointermove', e => {
+  if (!swipe) return; const now = performance.now(), dx = e.clientX - swipe.x, k = 90 / win.getBoundingClientRect().width;
+  tgt = clamp(tgt - dx * k); swipe.v = Math.max(-600, Math.min(600, -dx * k / Math.max(16, now - swipe.t) * 1000)); swipe.x = e.clientX; swipe.t = now;
+});
+const endSwipe = () => { if (swipe) { coast = performance.now() - swipe.t < 80 ? swipe.v : 0; swipe = null; } };
+win.addEventListener('pointerup', endSwipe); win.addEventListener('pointercancel', endSwipe);
+const playBtn = $('#play');
+playBtn.addEventListener('click', () => { playing = !playing; if (playing && tgt >= LAST) tgt = pos = 0; });
+// clips
+const chip = $('#chip'), vbox = $('#video'), video = $('#video video');
+function nearMoments(cur) { return T.moments.filter(m => Math.abs(m.frame - cur) <= 3); }
+chip.addEventListener('click', e => { const k = +e.target.dataset.k; if (!isNaN(k)) playClip(T.moments[k]); });
+function playClip(m) { openClip = m; video.src = `m/${m.file.replace('.MP4', '')}.mp4`; vbox.style.display = 'block'; video.play(); }
+function closeClip() { if (!openClip) return; video.pause(); video.removeAttribute('src'); video.load(); vbox.style.display = 'none'; openClip = null; }
+$('#video .x').addEventListener('click', closeClip);
+// photo inset
+const inset = $('#inset'), photo = $('#photo');
+inset.addEventListener('click', () => { const p = T.photosOn.find(p => Math.abs(p.frame - Math.round(pos)) <= 3); if (p) { photo.querySelector('img').src = `p/${p.name}.jpg`; photo.style.display = 'block'; } });
+photo.addEventListener('click', () => { if (Math.round(pos) < N) photo.style.display = 'none'; });
+
+function readout(cur) {
+  const q = s => $('#readout ' + s);
+  if (cur < N) {
+    const f = F[cur], d = local(f);
+    q('.day').textContent = `Day ${dayOf(f.u)}`; q('.t').textContent = `${fmtD(d)} · ${fmtT(d)}`;
+    q('.alt').textContent = `${Math.round(f.alt).toLocaleString()} m`; q('.km').textContent = `${Math.round(f.d / 1000).toLocaleString()} km filmed`;
+    q('.src').textContent = f.cam === 7 ? 'HERO7 · through the windshield, 1 photo a second' : 'HERO10 · on the hood, TimeWarp';
+  } else {
+    const p = OFF[cur - N], d = new Date((p.u - 7 * 3600) * 1000);
+    q('.day').textContent = `Day ${dayOf(p.u)}`; q('.t').textContent = `${fmtD(d)} · ${fmtT(d)}`;
+    q('.alt').textContent = ''; q('.km').textContent = p.anchor ? 'the Arctic Circle, 66°33′ N' : '';
+    q('.src').textContent = 'phone · no GPS, placed on the road by time';
+  }
+}
+
+function tick(now) {
+  const dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
+  if (playing) { tgt = clamp(tgt + dt * (tgt >= N - 1 ? 0.6 : 14)); if (tgt >= LAST) playing = false; }
+  if (coast) { tgt = clamp(tgt + coast * dt); coast *= Math.pow(0.04, dt); if (Math.abs(coast) < 2) coast = 0; }
+  const pl = playing ? '❚❚ pause' : '▶ play'; if (playBtn.textContent !== pl) playBtn.textContent = pl;
+  const prev = pos; pos += (tgt - pos) * Math.min(1, dt * 9); if (Math.abs(tgt - pos) < 0.02) pos = tgt; vel = pos - prev;
+  const cur = Math.round(pos);
+  // zoom out to the whole north once the footage ends
+  const want = cur >= N - 1 && tgt > N - 1 ? fullBox : filmedBox;
+  let moving = false;
+  for (let k = 0; k < 4; k++) { const d = want[k] - view[k]; if (Math.abs(d) > 1e-4) { view[k] += d * Math.min(1, dt * 3); moving = true; } }
+  if (cur !== last || dirty || moving) {
+    drawMap(cur); drawProfile(cur); readout(cur);
+    if (cur < N) {
+      if (photo.style.display === 'block' && last >= N) photo.style.display = 'none';
+      const ms = nearMoments(cur); chip.classList.toggle('on', ms.length > 0 && Math.abs(vel) < 0.3);
+      chip.innerHTML = ms.map(m => `<span data-k="${T.moments.indexOf(m)}">▶ ${fmtT(new Date((m.u + F[m.frame].tz * 3600) * 1000))} · ${m.dur < 60 ? m.dur + ' s' : Math.round(Math.min(m.dur, 180) / 60) + ' min'}</span>`).join('');
+      const p = T.photosOn.find(p => Math.abs(p.frame - cur) <= 3);
+      if (p) inset.querySelector('img').src = `p/${p.name}.jpg`; inset.style.opacity = p ? 1 : 0;
+      $('#rough').style.opacity = F[cur].r > 0.2 ? 1 : 0;
+      $('#note').textContent = '';
+    } else {
+      const p = OFF[cur - N]; photo.querySelector('img').src = `p/${p.name}.jpg`; photo.style.display = 'block';
+      chip.classList.remove('on'); inset.style.opacity = 0; $('#rough').style.opacity = 0;
+      $('#note').textContent = 'The cameras stopped at Jade City. The phone kept going. Dashed road north is approximate.';
+    }
+    last = cur; dirty = false;
+  }
+  if (cur < N) drawWin(cur, playing || (Math.abs(tgt - pos) < 0.6 && !swipe && !dragM && !dragP && !coast));
+  requestAnimationFrame(tick);
+}
+addEventListener('resize', size);
+const h0 = +(location.hash.match(/pos=(\d+)/) || [])[1]; if (h0) pos = tgt = clamp(h0);
+size(); requestAnimationFrame(tick);
+</script>
+</body>
+</html>
